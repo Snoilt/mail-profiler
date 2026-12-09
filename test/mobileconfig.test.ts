@@ -1,4 +1,5 @@
-import type { PlistObject, ProfileSettings } from '../server/utils/mobileconfig'
+import type { AccountSettings, ProfileSettings } from '../server/utils/mobileconfig/accounts'
+import type { PlistObject } from '../server/utils/mobileconfig/plist'
 import { Buffer } from 'node:buffer'
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
@@ -6,15 +7,16 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'bun:test'
 import { build, parse } from 'plist'
-import { buildProfile, normalizeUploadedProfile, ProfileParseError, summarizePayloads, uuidV5 } from '../server/utils/mobileconfig'
+import { buildProfile } from '../server/utils/mobileconfig/build'
+import { ProfileParseError } from '../server/utils/mobileconfig/plist'
+import { normalizeUploadedProfile, summarizePayloads } from '../server/utils/mobileconfig/upload'
+import { uuidV5 } from '../server/utils/mobileconfig/uuid'
 
-const domain: ProfileSettings = {
-  userId: 'u1',
-  name: 'Example Mail',
+const account: AccountSettings = {
   email: 'jo@example.com',
+  description: 'Example Mail',
   senderName: 'Jo Doe',
   username: null,
-  organization: 'Example Inc',
   mailType: 'imap',
   imapHost: 'imap.example.com',
   imapPort: 993,
@@ -34,6 +36,27 @@ const domain: ProfileSettings = {
   carddavPort: 443,
   carddavSsl: true,
   carddavPrincipalUrl: null,
+}
+
+const domain: ProfileSettings = {
+  id: 1,
+  userId: 'u1',
+  name: 'Example',
+  organization: 'Example Inc',
+  accounts: [account],
+}
+
+/** The profile with its one address changed. */
+function withAccount(patch: Partial<AccountSettings>): ProfileSettings {
+  return {
+    ...domain,
+    accounts: [
+      {
+        ...account,
+        ...patch,
+      },
+    ],
+  }
 }
 
 const wifiProfile = build({
@@ -90,17 +113,32 @@ describe('buildProfile', () => {
   })
 
   it('uses Exchange instead of IMAP and a custom username', () => {
-    const p = parseXml(buildProfile({
-      ...domain,
+    const p = parseXml(buildProfile(withAccount({
       mailType: 'exchange',
       exchangeHost: 'ex.example.com',
       username: 'jo',
       caldavEnabled: false,
       carddavEnabled: false,
-    }, [], 'x'))
+    }), [], 'x'))
     expect(p.PayloadContent).toHaveLength(1)
     expect(p.PayloadContent[0].PayloadType).toBe('com.apple.eas.account')
     expect(p.PayloadContent[0].UserName).toBe('jo')
+  })
+
+  it('adds a Google account that signs in with Google instead of IMAP', () => {
+    const p = parseXml(buildProfile(withAccount({
+      email: 'jo@gmail.com',
+      mailType: 'google',
+      caldavEnabled: false,
+      carddavEnabled: false,
+    }), [], 'x'))
+    expect(p.PayloadContent).toHaveLength(1)
+    const google = p.PayloadContent[0]
+    expect(google.PayloadType).toBe('com.apple.google-oauth')
+    expect(google.EmailAddress).toBe('jo@gmail.com')
+    expect(google.AccountName).toBe('Jo Doe')
+    expect(google.AccountDescription).toBe('Example Mail')
+    expect(p.PayloadDescription).toContain('sign in with Google')
   })
 
   it('merges uploaded payloads, rewrites UUID references, honors exclusions and drops duplicates', () => {
@@ -125,6 +163,60 @@ describe('buildProfile', () => {
     ], 'x'))
     expect(without.PayloadContent).toHaveLength(4)
   })
+
+  it('sets up several addresses in one profile, with no clashing UUIDs or identifiers', () => {
+    const p = parseXml(buildProfile({
+      ...domain,
+      accounts: [
+        account,
+        {
+          ...account,
+          email: 'jo@gmail.com',
+          description: null,
+          mailType: 'google',
+          caldavEnabled: false,
+          carddavEnabled: false,
+        },
+        {
+          ...account,
+          email: 'jo@corp.example',
+          description: 'Corp',
+          mailType: 'exchange',
+          exchangeHost: 'ex.corp.example',
+          caldavEnabled: false,
+          carddavEnabled: false,
+        },
+      ],
+    }, [], 'x'))
+    expect(p.PayloadContent.map((c: any) => c.PayloadType)).toEqual([
+      'com.apple.mail.managed',
+      'com.apple.caldav.account',
+      'com.apple.carddav.account',
+      'com.apple.google-oauth',
+      'com.apple.eas.account',
+    ])
+    expect(p.PayloadContent[3].AccountDescription).toBe('jo@gmail.com')
+    expect(p.PayloadContent[4].EmailAddress).toBe('jo@corp.example')
+    const uuids = p.PayloadContent.map((c: any) => c.PayloadUUID)
+    const ids = p.PayloadContent.map((c: any) => c.PayloadIdentifier)
+    expect(new Set(uuids).size).toBe(uuids.length)
+    expect(new Set(ids).size).toBe(ids.length)
+    expect(p.PayloadDescription).toBe('Sets up jo@example.com, jo@gmail.com and jo@corp.example on this device. You will be asked for your password or to sign in with Google.')
+  })
+
+  it('keeps the same identity when an address is added, so reinstalling replaces the profile', () => {
+    const one = parseXml(buildProfile(domain, [], 'x'))
+    const two = parseXml(buildProfile({
+      ...domain,
+      accounts: [
+        account,
+        { ...account, email: 'jo2@example.com' },
+      ],
+    }, [], 'x'))
+    expect(two.PayloadUUID).toBe(one.PayloadUUID)
+    expect(two.PayloadIdentifier).toBe(one.PayloadIdentifier)
+    expect(two.PayloadContent[0].PayloadUUID).toBe(one.PayloadContent[0].PayloadUUID)
+  })
 })
 
 describe('several profiles for one person', () => {
@@ -135,7 +227,7 @@ describe('several profiles for one person', () => {
       excludedPayloadUuids: [],
     }
     const a = parseXml(buildProfile(domain, [extra], 'x'))
-    const b = parseXml(buildProfile({ ...domain, email: 'jo.work@example.com' }, [extra], 'x'))
+    const b = parseXml(buildProfile({ ...domain, id: 2 }, [extra], 'x'))
     const ids = (p: any) => [
       p.PayloadUUID,
       p.PayloadIdentifier,
@@ -150,6 +242,17 @@ describe('normalizeUploadedProfile', () => {
   it('summarizes payloads', () => {
     const s = summarizePayloads(normalizeUploadedProfile(Buffer.from(wifiProfile)))
     expect(s.map(x => x.displayName)).toEqual(['Office', 'Root CA'])
+  })
+
+  it('reads the email addresses of account payloads', () => {
+    const xml = buildProfile(withAccount({ email: 'Jo@Example.com' }), [], 'x')
+    const s = summarizePayloads(normalizeUploadedProfile(Buffer.from(xml)))
+    expect(s.map(x => [x.email, x.service])).toEqual([
+      ['jo@example.com', 'IMAP/SMTP'],
+      ['jo@example.com', 'Calendar'],
+      ['jo@example.com', 'Contacts'],
+    ])
+    expect(summarizePayloads(normalizeUploadedProfile(Buffer.from(wifiProfile)))[0]!.email).toBeNull()
   })
 
   it('rejects junk', () => {

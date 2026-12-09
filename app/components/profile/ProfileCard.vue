@@ -1,8 +1,7 @@
 <script setup lang="ts">
 const props = defineProps<{ profile: ProfileSummary }>()
 
-const downloadHref = computed(() => `/api/profiles/${props.profile.id}/download`)
-const showGuide = ref(false)
+const downloadHref = computed(() => profileDownloadUrl(props.profile.id))
 </script>
 
 <template>
@@ -13,7 +12,7 @@ const showGuide = ref(false)
           {{ profile.name }}
         </p>
         <p class="truncate text-sm text-muted">
-          {{ profile.email }}
+          {{ profile.emails.length ? profile.emails.join(', ') : 'No email addresses yet' }}
         </p>
         <div class="mt-2 flex flex-wrap gap-1">
           <UBadge v-for="s in profile.services" :key="s" variant="subtle" color="neutral" size="sm">
@@ -25,21 +24,10 @@ const showGuide = ref(false)
         <UButton :to="`/profiles/${profile.id}`" variant="outline" color="neutral" icon="i-lucide-pencil">
           Edit
         </UButton>
-        <UButton
-          v-if="profile.provider === 'gmail'"
-          :icon="showGuide ? 'i-lucide-chevron-up' : 'i-lucide-download'"
-          @click="showGuide = !showGuide"
-        >
-          Set up
-        </UButton>
-        <UButton v-else :href="downloadHref" external icon="i-lucide-download">
+        <UButton :href="downloadHref" external icon="i-lucide-download">
           Download
         </UButton>
       </div>
-    </div>
-
-    <div v-if="showGuide" class="mt-6 border-t border-default pt-6">
-      <GmailSetup :email="profile.email" :download-href="downloadHref" />
     </div>
   </UCard>
 </template>

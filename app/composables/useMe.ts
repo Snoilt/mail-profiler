@@ -1,15 +1,4 @@
-export interface Me {
-  user: { id: string, email: string, name: string }
-}
-
-export interface ProfileSummary {
-  id: number
-  name: string
-  email: string
-  services: string[]
-  provider: 'gmail' | null
-}
-
+/** The signed-in user. Shared across the app under one key, so it is fetched once. */
 export function useMe() {
-  return useFetch<Me>('/api/me', { key: 'me' })
+  return useFetch('/api/me', { key: 'me' })
 }

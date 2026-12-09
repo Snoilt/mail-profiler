@@ -3,14 +3,15 @@
 A self-hosted service that hands out Apple configuration profiles (`.mobileconfig`) to set up
 mail, calendar and contacts on iPhone, iPad and Mac in one tap.
 
-- **Users** sign in through Pangolin and create as many profiles as they like. Each profile is one email address
-  with its servers: IMAP/SMTP or Exchange ActiveSync, plus CalDAV and CardDAV.
+- **Users** sign in through Pangolin and create as many profiles as they like. Each profile holds one or more
+  email addresses, each with its servers: IMAP/SMTP, Exchange ActiveSync or a Google account, plus CalDAV and
+  CardDAV. One download sets them all up.
 - **Private:** a profile belongs to the user who created it; nobody else can see, download or change it.
-- **Presets:** Gmail / Google Workspace fills in the servers, and the download page walks through creating the
-  app password Google requires.
+- **Google accounts:** Gmail / Google Workspace profiles add the device's built-in Google account
+  (`com.apple.google-oauth`). After installing, the device asks the user to sign in with Google; no app password.
 - **Uploaded profiles** (Wi-Fi, VPN, certificates, …) can be merged into a profile, so a device installs one file.
   Signed uploads are accepted; their signature is removed.
-- **No passwords in the file.** The device asks for the password during install. Profiles are built per request,
+- **No passwords in the file.** The device asks for the password (or a Google sign-in) during install. Profiles are built per request,
   never stored, and are unsigned.
 
 Stack: Nuxt 4, Nuxt UI, Nitro (bun preset), Drizzle + SQLite (`bun:sqlite`), Better Auth.
@@ -69,5 +70,5 @@ bun run dev
 bun test           # profile generation and upload parsing
 bun run lint       # @antfu/eslint-config with eslint-plugin-vaaski
 bun run typecheck
-bun run db:generate  # after changing server/db/schema.ts
+bun run db:generate  # after changing server/db/schema/
 ```

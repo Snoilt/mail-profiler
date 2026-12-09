@@ -1,81 +1,38 @@
-import { sql } from 'drizzle-orm'
+import { relations, sql } from 'drizzle-orm'
 import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
-
-const timestamps = {
-  createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull().default(sql`(unixepoch() * 1000)`),
-  updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull().default(sql`(unixepoch() * 1000)`).$onUpdate(() => new Date()),
-}
-
-// ---------------------------------------------------------------------------
-// Better Auth tables
-// ---------------------------------------------------------------------------
-
-export const user = sqliteTable('user', {
-  id: text('id').primaryKey(),
-  name: text('name').notNull(),
-  email: text('email').notNull().unique(),
-  emailVerified: integer('email_verified', { mode: 'boolean' }).notNull().default(false),
-  image: text('image'),
-  ...timestamps,
-})
-
-export const session = sqliteTable('session', {
-  id: text('id').primaryKey(),
-  expiresAt: integer('expires_at', { mode: 'timestamp_ms' }).notNull(),
-  token: text('token').notNull().unique(),
-  ipAddress: text('ip_address'),
-  userAgent: text('user_agent'),
-  userId: text('user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
-  ...timestamps,
-})
-
-export const account = sqliteTable('account', {
-  id: text('id').primaryKey(),
-  accountId: text('account_id').notNull(),
-  providerId: text('provider_id').notNull(),
-  userId: text('user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
-  accessToken: text('access_token'),
-  refreshToken: text('refresh_token'),
-  idToken: text('id_token'),
-  accessTokenExpiresAt: integer('access_token_expires_at', { mode: 'timestamp_ms' }),
-  refreshTokenExpiresAt: integer('refresh_token_expires_at', { mode: 'timestamp_ms' }),
-  scope: text('scope'),
-  password: text('password'),
-  ...timestamps,
-})
-
-export const verification = sqliteTable('verification', {
-  id: text('id').primaryKey(),
-  identifier: text('identifier').notNull(),
-  value: text('value').notNull(),
-  expiresAt: integer('expires_at', { mode: 'timestamp_ms' }).notNull(),
-  ...timestamps,
-})
-
-// ---------------------------------------------------------------------------
-// App tables
-// ---------------------------------------------------------------------------
+import { mailTypes } from '../../../shared/utils/profile'
+import { user } from './auth'
+import { timestamps } from './columns'
 
 /**
- * One .mobileconfig a user created: one email address with its servers.
- * Only the owner can see, download or change it.
+ * One .mobileconfig a user created. It sets up one or more email addresses,
+ * see `mailAccount`. Only the owner can see, download or change it.
  */
 export const profile = sqliteTable('profile', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   userId: text('user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
-  /** Shown as the profile and account name on the device, e.g. "Work mail". */
+  /** Shown as the profile name on the device, e.g. "Work mail". */
   name: text('name').notNull(),
+  organization: text('organization'),
+  ...timestamps,
+})
+
+/** One email address with its servers, inside a profile. */
+export const mailAccount = sqliteTable('mail_account', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  profileId: integer('profile_id').notNull().references(() => profile.id, { onDelete: 'cascade' }),
+  /** Order within the profile, from 0. */
+  position: integer('position').notNull().default(0),
   email: text('email').notNull(),
+  /** Shown as the account name on the device; the email address when empty. */
+  description: text('description'),
   /** Sender name shown to recipients. */
   senderName: text('sender_name'),
-  organization: text('organization'),
   /** Login name for the servers; the email address when empty. */
   username: text('username'),
 
   /** How mail is set up. IMAP and Exchange are exclusive so the mailbox is not added twice. */
-  mailType: text('mail_type', {
-    enum: ['imap', 'exchange', 'none'],
-  }).notNull().default('imap'),
+  mailType: text('mail_type', { enum: mailTypes }).notNull().default('imap'),
 
   imapHost: text('imap_host'),
   imapPort: integer('imap_port').default(993),
@@ -119,5 +76,17 @@ export const extraProfile = sqliteTable('extra_profile', {
   ...timestamps,
 })
 
+export const profileRelations = relations(profile, ({ many }) => ({
+  accounts: many(mailAccount),
+}))
+
+export const mailAccountRelations = relations(mailAccount, ({ one }) => ({
+  profile: one(profile, {
+    fields: [mailAccount.profileId],
+    references: [profile.id],
+  }),
+}))
+
 export type Profile = typeof profile.$inferSelect
+export type MailAccount = typeof mailAccount.$inferSelect
 export type ExtraProfile = typeof extraProfile.$inferSelect
