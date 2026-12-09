@@ -1,44 +1,43 @@
 <script setup lang="ts">
-const { data: me } = await useMe()
+const { data: profiles } = await useFetch<ProfileSummary[]>('/api/profiles', {
+  default: () => [],
+})
 </script>
 
 <template>
-  <div v-if="me" class="mx-auto max-w-xl space-y-6">
-    <div>
-      <h1 class="text-2xl font-semibold">
-        Set up {{ me.user.email }}
-      </h1>
-      <p class="mt-1 text-muted">
-        Install one profile to add your mail, calendar and contacts on iPhone, iPad or Mac.
-      </p>
+  <div class="mx-auto max-w-2xl space-y-6">
+    <div class="flex flex-wrap items-end justify-between gap-4">
+      <div>
+        <h1 class="text-2xl font-semibold">
+          Your profiles
+        </h1>
+        <p class="mt-1 text-muted">
+          Each profile sets up one email address on iPhone, iPad or Mac. Only you can see them.
+        </p>
+      </div>
+      <UButton to="/profiles/new" icon="i-lucide-plus">
+        New profile
+      </UButton>
     </div>
 
-    <UCard v-if="me.configured">
-      <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <p class="font-medium">
-            {{ me.accountDescription }}
-          </p>
-          <p class="text-sm text-muted">
-            Your password is not in the file; the device asks for it during install.
-          </p>
-        </div>
-        <UButton href="/api/profile" external icon="i-lucide-download" size="lg">
-          Download profile
+    <UCard v-if="!profiles.length">
+      <div class="flex flex-col items-center gap-3 py-6 text-center">
+        <UIcon name="i-lucide-mail-plus" class="size-10 text-muted" />
+        <p class="font-medium">
+          No profiles yet
+        </p>
+        <p class="max-w-sm text-sm text-muted">
+          Create one with an email address and its server settings, then download it on your device.
+        </p>
+        <UButton to="/profiles/new" icon="i-lucide-plus">
+          Create your first profile
         </UButton>
       </div>
     </UCard>
 
-    <UAlert
-      v-else
-      color="warning"
-      variant="subtle"
-      icon="i-lucide-circle-alert"
-      :title="`${me.domain} is not set up yet`"
-      description="Ask your administrator to add the server settings for this domain."
-    />
+    <ProfileCard v-for="p in profiles" :key="p.id" :profile="p" />
 
-    <div v-if="me.configured" class="grid gap-4 sm:grid-cols-2">
+    <div v-if="profiles.length" class="grid gap-4 sm:grid-cols-2">
       <UCard>
         <template #header>
           <div class="flex items-center gap-2 font-medium">
@@ -46,9 +45,9 @@ const { data: me } = await useMe()
           </div>
         </template>
         <ol class="list-decimal space-y-1 pl-4 text-sm text-muted">
-          <li>Open this page in Safari and tap <b>Download profile</b>, then <b>Allow</b>.</li>
+          <li>Open this page in Safari and tap <b>Download</b>, then <b>Allow</b>.</li>
           <li>Open <b>Settings</b> and tap <b>Profile Downloaded</b>.</li>
-          <li>Tap <b>Install</b> and enter your mail password when asked.</li>
+          <li>Tap <b>Install</b> and enter the account's password when asked.</li>
         </ol>
       </UCard>
       <UCard>
@@ -58,11 +57,14 @@ const { data: me } = await useMe()
           </div>
         </template>
         <ol class="list-decimal space-y-1 pl-4 text-sm text-muted">
-          <li>Click <b>Download profile</b> and open the downloaded file.</li>
+          <li>Click <b>Download</b> and open the downloaded file.</li>
           <li>Open <b>System Settings → General → Device Management</b>.</li>
-          <li>Double-click the profile, click <b>Install</b> and enter your mail password.</li>
+          <li>Double-click the profile, click <b>Install</b> and enter the account's password.</li>
         </ol>
       </UCard>
     </div>
+    <p v-if="profiles.length" class="text-center text-xs text-muted">
+      Passwords are never stored in a profile. For Gmail, use an app password; <b>Set up</b> shows how.
+    </p>
   </div>
 </template>

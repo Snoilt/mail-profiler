@@ -1,6 +1,6 @@
 import type { PlistValue } from 'plist'
-import type { PayloadSummary } from '../../shared/domain'
-import type { Domain } from '../db/schema'
+import type { PayloadSummary } from '../../shared/profile'
+import type { Profile } from '../db/schema'
 import { Buffer } from 'node:buffer'
 import { createHash } from 'node:crypto'
 import forge from 'node-forge'
@@ -23,20 +23,12 @@ export function uuidV5(name: string, namespace = NAMESPACE): string {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
 }
 
-export interface ProfileUser {
-  email: string
-  name: string
-}
+/** The fields of a profile the generator needs. */
+export type ProfileSettings = Omit<Profile, 'id' | 'createdAt' | 'updatedAt'>
 
-function username(d: Domain, email: string): string {
-  return d.usernameFormat === 'localpart'
-    ? email.split('@')[0]!
-    : email
-}
-
-/** Builds the payloads for one user from the domain settings. Passwords are never included. */
-export function buildDomainPayloads(d: Domain, user: ProfileUser, baseId: string): Payload[] {
-  const login = username(d, user.email)
+/** Builds the account payloads of a profile. Passwords are never included. */
+export function buildAccountPayloads(d: ProfileSettings, baseId: string): Payload[] {
+  const login = d.username || d.email
   const payloads: Payload[] = []
 
   function common(kind: string, type: string, displayName: string): Payload {
@@ -44,18 +36,18 @@ export function buildDomainPayloads(d: Domain, user: ProfileUser, baseId: string
       PayloadType: type,
       PayloadVersion: 1,
       PayloadIdentifier: `${baseId}.${kind}`,
-      PayloadUUID: uuidV5(`${user.email}:${d.domain}:${kind}`),
+      PayloadUUID: uuidV5(`${d.userId}:${d.email}:${kind}`),
       PayloadDisplayName: displayName,
     }
   }
 
   if (d.mailType === 'imap' && d.imapHost && d.smtpHost) {
     payloads.push({
-      ...common('mail', 'com.apple.mail.managed', `${d.accountDescription} (Mail)`),
-      EmailAccountDescription: d.accountDescription,
-      EmailAccountName: user.name || user.email,
+      ...common('mail', 'com.apple.mail.managed', `${d.name} (Mail)`),
+      EmailAccountDescription: d.name,
+      EmailAccountName: d.senderName || d.email,
       EmailAccountType: 'EmailTypeIMAP',
-      EmailAddress: user.email,
+      EmailAddress: d.email,
       IncomingMailServerAuthentication: 'EmailAuthPassword',
       IncomingMailServerHostName: d.imapHost,
       IncomingMailServerPortNumber: d.imapPort ?? 993,
@@ -72,8 +64,8 @@ export function buildDomainPayloads(d: Domain, user: ProfileUser, baseId: string
 
   if (d.mailType === 'exchange' && d.exchangeHost) {
     payloads.push({
-      ...common('exchange', 'com.apple.eas.account', `${d.accountDescription} (Exchange)`),
-      EmailAddress: user.email,
+      ...common('exchange', 'com.apple.eas.account', `${d.name} (Exchange)`),
+      EmailAddress: d.email,
       Host: d.exchangeHost,
       SSL: d.exchangeSsl,
       UserName: login,
@@ -82,15 +74,15 @@ export function buildDomainPayloads(d: Domain, user: ProfileUser, baseId: string
 
   if (d.caldavEnabled && d.caldavHost) {
     payloads.push({
-      ...common('caldav', 'com.apple.caldav.account', `${d.accountDescription} (Calendar)`),
-      CalDAVAccountDescription: d.accountDescription,
+      ...common('caldav', 'com.apple.caldav.account', `${d.name} (Calendar)`),
+      CalDAVAccountDescription: d.name,
       CalDAVHostName: d.caldavHost,
       CalDAVPort: d.caldavPort ?? (d.caldavSsl ? 443 : 80),
       CalDAVUseSSL: d.caldavSsl,
       CalDAVUsername: login,
       ...(d.caldavPrincipalUrl
         ? {
-            CalDAVPrincipalURL: expand(d.caldavPrincipalUrl, user.email, login),
+            CalDAVPrincipalURL: expand(d.caldavPrincipalUrl, d.email, login),
           }
         : {}),
     })
@@ -98,15 +90,15 @@ export function buildDomainPayloads(d: Domain, user: ProfileUser, baseId: string
 
   if (d.carddavEnabled && d.carddavHost) {
     payloads.push({
-      ...common('carddav', 'com.apple.carddav.account', `${d.accountDescription} (Contacts)`),
-      CardDAVAccountDescription: d.accountDescription,
+      ...common('carddav', 'com.apple.carddav.account', `${d.name} (Contacts)`),
+      CardDAVAccountDescription: d.name,
       CardDAVHostName: d.carddavHost,
       CardDAVPort: d.carddavPort ?? (d.carddavSsl ? 443 : 80),
       CardDAVUseSSL: d.carddavSsl,
       CardDAVUsername: login,
       ...(d.carddavPrincipalUrl
         ? {
-            CardDAVPrincipalURL: expand(d.carddavPrincipalUrl, user.email, login),
+            CardDAVPrincipalURL: expand(d.carddavPrincipalUrl, d.email, login),
           }
         : {}),
     })
@@ -129,42 +121,53 @@ export interface ExtraSource {
 }
 
 /**
- * Builds the full .mobileconfig for a user: the domain's accounts plus the
- * payloads of every uploaded profile that applies.
+ * Builds the full .mobileconfig for a profile: its accounts plus the payloads
+ * of the uploaded profiles merged into it.
  */
-export function buildProfile(d: Domain, user: ProfileUser, extras: ExtraSource[], identifierPrefix: string): string {
-  const baseId = `${identifierPrefix}.${d.domain}.${user.email.replace(/[^\w-]/g, '_')}`
-  const content = buildDomainPayloads(d, user, baseId)
+export function buildProfile(d: ProfileSettings, extras: ExtraSource[], identifierPrefix: string): string {
+  const baseId = `${identifierPrefix}.${d.email.replace(/[^\w-]/g, '_')}`
+  const content = buildAccountPayloads(d, baseId)
 
-  const seenUuids = new Set(content.map(p => p.PayloadUUID as string))
-  const seenIds = new Set(content.map(p => p.PayloadIdentifier as string))
-
+  // Uploaded payloads get a UUID and identifier of their own in every
+  // generated profile. A user may install several profiles (one per mail
+  // account) that all carry the same upload, and iOS refuses a profile whose
+  // payload UUID or identifier is already installed from another one.
+  const picked: Payload[] = []
+  const seen = new Set<string>()
   for (const extra of extras) {
     const excluded = new Set(extra.excludedPayloadUuids)
     for (const payload of extractPayloads(parsePlist(extra.plistXml))) {
       const uuid = payload.PayloadUUID as string
-      if (excluded.has(uuid)) continue
-      // The same payload uploaded twice: keep the first copy.
-      if (seenUuids.has(uuid)) continue
-      let id = payload.PayloadIdentifier as string
-      // Identifiers must be unique inside one profile; suffix clashes.
-      // UUIDs stay untouched because other payloads refer to them (e.g. a Wi-Fi
-      // payload's certificate reference).
-      for (let n = 2; seenIds.has(id); n++)
-        id = `${payload.PayloadIdentifier as string}.${n}`
-      seenUuids.add(uuid)
-      seenIds.add(id)
-      content.push({ ...payload, PayloadIdentifier: id })
+      // Excluded, or the same payload uploaded twice: keep the first copy.
+      if (excluded.has(uuid) || seen.has(uuid)) continue
+      seen.add(uuid)
+      picked.push(payload)
     }
+  }
+
+  const uuidMap = new Map(picked.map(p => [
+    p.PayloadUUID as string,
+    uuidV5(`${baseId}:extra:${p.PayloadUUID as string}`),
+  ]))
+  const seenIds = new Set(content.map(p => p.PayloadIdentifier as string))
+  for (const payload of picked) {
+    // References between payloads (a Wi-Fi payload pointing at its
+    // certificate, say) are plain UUID strings; rewrite them to match.
+    const remapped = remapStrings(payload, uuidMap) as Payload
+    let id = `${baseId}.extra.${String(payload.PayloadIdentifier ?? payload.PayloadUUID)}`
+    for (let n = 2; seenIds.has(id); n++)
+      id = `${baseId}.extra.${String(payload.PayloadIdentifier ?? payload.PayloadUUID)}.${n}`
+    seenIds.add(id)
+    content.push({ ...remapped, PayloadIdentifier: id })
   }
 
   const profile: PlistObject = {
     PayloadContent: content,
-    PayloadDisplayName: d.accountDescription,
-    PayloadDescription: `Sets up ${user.email} on this device. You will be asked for your password.`,
+    PayloadDisplayName: d.name,
+    PayloadDescription: `Sets up ${d.email} on this device. You will be asked for your password.`,
     PayloadIdentifier: baseId,
     PayloadType: 'Configuration',
-    PayloadUUID: uuidV5(`${user.email}:${d.domain}:profile`),
+    PayloadUUID: uuidV5(`${d.userId}:${d.email}:profile`),
     PayloadVersion: 1,
     PayloadRemovalDisallowed: false,
     ...(d.organization
@@ -173,6 +176,19 @@ export function buildProfile(d: Domain, user: ProfileUser, extras: ExtraSource[]
   }
 
   return build(profile)
+}
+
+/** Deep copy of a plist value with every string found in `map` replaced. */
+function remapStrings(value: PlistValue, map: Map<string, string>): PlistValue {
+  if (typeof value === 'string') return map.get(value) ?? map.get(value.toUpperCase()) ?? value
+  if (Array.isArray(value)) return value.map(v => remapStrings(v, map))
+  if (value && typeof value === 'object' && !(value instanceof Date) && !(value instanceof Uint8Array)) {
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [
+      k,
+      remapStrings(v, map),
+    ]))
+  }
+  return value
 }
 
 // ---------------------------------------------------------------------------

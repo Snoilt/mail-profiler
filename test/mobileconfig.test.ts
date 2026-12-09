@@ -1,5 +1,4 @@
-import type { Domain } from '../server/db/schema'
-import type { PlistObject } from '../server/utils/mobileconfig'
+import type { PlistObject, ProfileSettings } from '../server/utils/mobileconfig'
 import { Buffer } from 'node:buffer'
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
@@ -9,12 +8,13 @@ import { describe, expect, it } from 'bun:test'
 import { build, parse } from 'plist'
 import { buildProfile, normalizeUploadedProfile, ProfileParseError, summarizePayloads, uuidV5 } from '../server/utils/mobileconfig'
 
-const domain: Domain = {
-  id: 1,
-  domain: 'example.com',
-  accountDescription: 'Example Mail',
+const domain: ProfileSettings = {
+  userId: 'u1',
+  name: 'Example Mail',
+  email: 'jo@example.com',
+  senderName: 'Jo Doe',
+  username: null,
   organization: 'Example Inc',
-  usernameFormat: 'email',
   mailType: 'imap',
   imapHost: 'imap.example.com',
   imapPort: 993,
@@ -34,10 +34,7 @@ const domain: Domain = {
   carddavPort: 443,
   carddavSsl: true,
   carddavPrincipalUrl: null,
-  createdAt: new Date(),
-  updatedAt: new Date(),
 }
-const user = { email: 'jo@example.com', name: 'Jo Doe' }
 
 const wifiProfile = build({
   PayloadType: 'Configuration',
@@ -72,7 +69,7 @@ function parseXml(xml: string) {
 
 describe('buildProfile', () => {
   it('builds mail, calendar and contacts payloads without a password', () => {
-    const xml = buildProfile(domain, user, [], 'local.test')
+    const xml = buildProfile(domain, [], 'local.test')
     const p = parseXml(xml)
     expect(p.PayloadType).toBe('Configuration')
     expect(p.PayloadContent.map((c: any) => c.PayloadType)).toEqual([
@@ -88,44 +85,64 @@ describe('buildProfile', () => {
   })
 
   it('is stable for the same user so reinstalling replaces the profile', () => {
-    expect(buildProfile(domain, user, [], 'x')).toBe(buildProfile(domain, user, [], 'x'))
+    expect(buildProfile(domain, [], 'x')).toBe(buildProfile(domain, [], 'x'))
     expect(uuidV5('a')).toMatch(/^[0-9A-F]{8}-[0-9A-F]{4}-5[0-9A-F]{3}-[89AB][0-9A-F]{3}-[0-9A-F]{12}$/)
   })
 
-  it('uses Exchange instead of IMAP and the local part as username', () => {
+  it('uses Exchange instead of IMAP and a custom username', () => {
     const p = parseXml(buildProfile({
       ...domain,
       mailType: 'exchange',
       exchangeHost: 'ex.example.com',
-      usernameFormat: 'localpart',
+      username: 'jo',
       caldavEnabled: false,
       carddavEnabled: false,
-    }, user, [], 'x'))
+    }, [], 'x'))
     expect(p.PayloadContent).toHaveLength(1)
     expect(p.PayloadContent[0].PayloadType).toBe('com.apple.eas.account')
     expect(p.PayloadContent[0].UserName).toBe('jo')
   })
 
-  it('merges uploaded payloads, keeps UUID references, honors exclusions and drops duplicates', () => {
+  it('merges uploaded payloads, rewrites UUID references, honors exclusions and drops duplicates', () => {
     const extra = {
       name: 'wifi',
       plistXml: normalizeUploadedProfile(Buffer.from(wifiProfile)),
       excludedPayloadUuids: [],
     }
-    const p = parseXml(buildProfile(domain, user, [extra, extra], 'x'))
+    const p = parseXml(buildProfile(domain, [extra, extra], 'x'))
     expect(p.PayloadContent).toHaveLength(5)
     const wifi = p.PayloadContent.find((c: any) => c.PayloadType === 'com.apple.wifi.managed')
-    expect(wifi.PayloadCertificateUUID).toBe('33333333-3333-3333-3333-333333333333')
     const cert = p.PayloadContent.find((c: any) => c.PayloadType === 'com.apple.security.root')
+    expect(cert.PayloadUUID).not.toBe('33333333-3333-3333-3333-333333333333')
+    expect(wifi.PayloadCertificateUUID).toBe(cert.PayloadUUID)
     expect(Buffer.from(cert.PayloadContent).toString()).toBe('not really a cert')
 
-    const without = parseXml(buildProfile(domain, user, [
+    const without = parseXml(buildProfile(domain, [
       {
         ...extra,
         excludedPayloadUuids: ['33333333-3333-3333-3333-333333333333'],
       },
     ], 'x'))
     expect(without.PayloadContent).toHaveLength(4)
+  })
+})
+
+describe('several profiles for one person', () => {
+  it('share no payload UUIDs or identifiers, so all of them can be installed', () => {
+    const extra = {
+      name: 'wifi',
+      plistXml: normalizeUploadedProfile(Buffer.from(wifiProfile)),
+      excludedPayloadUuids: [],
+    }
+    const a = parseXml(buildProfile(domain, [extra], 'x'))
+    const b = parseXml(buildProfile({ ...domain, email: 'jo.work@example.com' }, [extra], 'x'))
+    const ids = (p: any) => [
+      p.PayloadUUID,
+      p.PayloadIdentifier,
+      ...p.PayloadContent.flatMap((c: any) => [c.PayloadUUID, c.PayloadIdentifier]),
+    ]
+    const shared = ids(a).filter(v => ids(b).includes(v))
+    expect(shared).toEqual([])
   })
 })
 

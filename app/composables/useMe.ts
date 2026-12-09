@@ -1,8 +1,13 @@
 export interface Me {
-  user: { id: string, email: string, name: string, isAdmin: boolean }
-  domain: string
-  configured: boolean
-  accountDescription: string | null
+  user: { id: string, email: string, name: string }
+}
+
+export interface ProfileSummary {
+  id: number
+  name: string
+  email: string
+  services: string[]
+  provider: 'gmail' | null
 }
 
 export function useMe() {

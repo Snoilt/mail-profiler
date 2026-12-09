@@ -9,7 +9,6 @@ import { setSessionCookie } from 'better-auth/cookies'
 export interface ProxyIdentity {
   email: string
   name: string
-  role: string
 }
 
 /**
@@ -27,7 +26,6 @@ export function readProxyIdentity(headers: Headers): ProxyIdentity | null {
   return {
     email,
     name: headers.get(config.headers.name)?.trim() ?? '',
-    role: headers.get(config.headers.role)?.trim() ?? '',
   }
 }
 
@@ -79,7 +77,6 @@ export interface CurrentUser {
   id: string
   email: string
   name: string
-  isAdmin: boolean
 }
 
 /**
@@ -108,14 +105,10 @@ export async function resolveUser(event: H3Event): Promise<CurrentUser | null> {
     user = res.response.user
   }
 
-  const isAdmin = config.adminEmails.includes(identity.email)
-    || (!!identity.role && config.adminRoles.includes(identity.role.toLowerCase()))
-
   event.context.user = {
     id: user.id,
     email: user.email,
     name: user.name,
-    isAdmin,
   }
   return event.context.user
 }
@@ -123,12 +116,6 @@ export async function resolveUser(event: H3Event): Promise<CurrentUser | null> {
 export async function requireUser(event: H3Event): Promise<CurrentUser> {
   const user = await resolveUser(event)
   if (!user) throw createError({ statusCode: 401, statusMessage: 'Not signed in through Pangolin' })
-  return user
-}
-
-export async function requireAdmin(event: H3Event): Promise<CurrentUser> {
-  const user = await requireUser(event)
-  if (!user.isAdmin) throw createError({ statusCode: 403, statusMessage: 'Admins only' })
   return user
 }
 

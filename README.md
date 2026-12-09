@@ -3,10 +3,13 @@
 A self-hosted service that hands out Apple configuration profiles (`.mobileconfig`) to set up
 mail, calendar and contacts on iPhone, iPad and Mac in one tap.
 
-- **Users** sign in through Pangolin and download a profile for their own address.
-- **Admins** define one account per mail domain: IMAP/SMTP or Exchange ActiveSync, plus CalDAV and CardDAV.
-- **Uploaded profiles** (Wi-Fi, VPN, certificates, …) are merged into the generated profile, so a device installs
-  one profile. Signed uploads are accepted; their signature is removed.
+- **Users** sign in through Pangolin and create as many profiles as they like. Each profile is one email address
+  with its servers: IMAP/SMTP or Exchange ActiveSync, plus CalDAV and CardDAV.
+- **Private:** a profile belongs to the user who created it; nobody else can see, download or change it.
+- **Presets:** Gmail / Google Workspace fills in the servers, and the download page walks through creating the
+  app password Google requires.
+- **Uploaded profiles** (Wi-Fi, VPN, certificates, …) can be merged into a profile, so a device installs one file.
+  Signed uploads are accepted; their signature is removed.
 - **No passwords in the file.** The device asks for the password during install. Profiles are built per request,
   never stored, and are unsigned.
 
@@ -14,8 +17,9 @@ Stack: Nuxt 4, Nuxt UI, Nitro (bun preset), Drizzle + SQLite (`bun:sqlite`), Bet
 
 ## How sign-in works
 
-Pangolin authenticates the user and forwards `Remote-Email`, `Remote-Name` and `Remote-Role` to the app.
-A small Better Auth plugin turns those headers into a session. There is no login screen.
+Pangolin authenticates the user and forwards `Remote-Email` and `Remote-Name` to the app.
+A small Better Auth plugin turns those headers into a session. There is no login screen, and every
+Pangolin user who can reach the app gets their own private list of profiles.
 
 > [!IMPORTANT]
 > Anyone who can reach the app directly could send those headers themselves. Never publish the container's
@@ -23,12 +27,10 @@ A small Better Auth plugin turns those headers into a session. There is no login
 > `pangolin` network. For extra safety, set `PROXY_SECRET_HEADER` and `PROXY_SECRET` and have your proxy add
 > that header.
 
-Admins are the users listed in `ADMIN_EMAILS`, or whose Pangolin role is in `ADMIN_ROLES`.
-
 ## Deploy
 
 ```bash
-cp .env.example .env   # fill in BETTER_AUTH_SECRET, BETTER_AUTH_URL, ADMIN_EMAILS
+cp .env.example .env   # fill in BETTER_AUTH_SECRET and BETTER_AUTH_URL
 docker compose up -d --build
 ```
 
@@ -46,9 +48,7 @@ The SQLite database lives in the `data` volume. Migrations run automatically on 
 | --- | --- | --- |
 | `BETTER_AUTH_SECRET` | | Required. At least 32 random characters. |
 | `BETTER_AUTH_URL` | | Public URL users open. |
-| `ADMIN_EMAILS` | | Comma-separated admin addresses. |
-| `ADMIN_ROLES` | | Comma-separated Pangolin roles that are admins. |
-| `PANGOLIN_EMAIL_HEADER` / `_NAME_HEADER` / `_ROLE_HEADER` | `remote-email` / `remote-name` / `remote-role` | Header names to read. |
+| `PANGOLIN_EMAIL_HEADER` / `_NAME_HEADER` | `remote-email` / `remote-name` | Header names to read. |
 | `PROXY_SECRET_HEADER`, `PROXY_SECRET` | | If both set, requests without this header and value are rejected. |
 | `PROFILE_IDENTIFIER` | `local.mail-profiler` | Reverse-DNS prefix for identifiers inside profiles. |
 | `DATABASE_PATH` | `.data/mail-profiler.db` (`/data/mail-profiler.db` in Docker) | |

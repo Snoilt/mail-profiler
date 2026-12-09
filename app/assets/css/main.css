@@ -1,2 +1,17 @@
 @import "tailwindcss";
 @import "@nuxt/ui";
+
+/* "Smoky" scale from https://uicolors.app/generate/5d5975 */
+@theme static {
+  --color-smoky-50: #fafafa;
+  --color-smoky-100: #f3f3f6;
+  --color-smoky-200: #e2e0eb;
+  --color-smoky-300: #d1cfdd;
+  --color-smoky-400: #9a96b5;
+  --color-smoky-500: #5d5975;
+  --color-smoky-600: #4b4766;
+  --color-smoky-700: #3a364f;
+  --color-smoky-800: #25232e;
+  --color-smoky-900: #16141f;
+  --color-smoky-950: #07060e;
+}

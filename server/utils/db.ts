@@ -4,11 +4,20 @@ import { Database } from 'bun:sqlite'
 import { drizzle } from 'drizzle-orm/bun-sqlite'
 import * as schema from '../db/schema'
 
-mkdirSync(dirname(config.databasePath), { recursive: true })
+function open(): Database {
+  mkdirSync(dirname(config.databasePath), { recursive: true })
+  const sqlite = new Database(config.databasePath, { create: true })
+  // Wait for a lock instead of failing right away.
+  sqlite.exec('PRAGMA busy_timeout = 5000;')
+  sqlite.exec('PRAGMA journal_mode = WAL;')
+  sqlite.exec('PRAGMA foreign_keys = ON;')
+  return sqlite
+}
 
-const sqlite = new Database(config.databasePath, { create: true })
-sqlite.exec('PRAGMA journal_mode = WAL;')
-sqlite.exec('PRAGMA foreign_keys = ON;')
+// The dev server reloads server code without restarting the process; reuse
+// one connection instead of opening a new one (and locking the file) each time.
+const globalStore = globalThis as unknown as { __mailProfilerDb?: Database }
+const sqlite = globalStore.__mailProfilerDb ??= open()
 
 export const db = drizzle(sqlite, { schema })
 export { schema }

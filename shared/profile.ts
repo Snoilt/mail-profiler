@@ -10,12 +10,15 @@ const optionalHost = hostname.or(z.literal('')).nullish().transform(v => v || nu
 const port = z.coerce.number<number | string>().int().min(1).max(65535).nullish()
 const optionalUrl = z.string().trim().nullish().transform(v => v || null)
 
-export const domainInput = z
+const optionalText = z.string().trim().max(200).nullish().transform(v => v || null)
+
+export const profileInput = z
   .object({
-    domain: hostname.min(1, 'Required'),
-    accountDescription: z.string().trim().min(1, 'Required').max(100),
-    organization: z.string().trim().max(100).nullish().transform(v => v || null),
-    usernameFormat: z.enum(['email', 'localpart']),
+    name: z.string().trim().min(1, 'Required').max(100),
+    email: z.string().trim().toLowerCase().email('Enter a valid email address'),
+    senderName: optionalText,
+    organization: optionalText,
+    username: optionalText,
     mailType: z.enum(['imap', 'exchange', 'none']),
 
     imapHost: optionalHost,
@@ -61,11 +64,10 @@ export const domainInput = z
     need(d.carddavEnabled && !d.carddavHost, 'carddavHost')
   })
 
-export type DomainInput = z.input<typeof domainInput>
+export type ProfileInput = z.input<typeof profileInput>
 
 export const extraProfileUpdate = z.object({
   name: z.string().trim().min(1).max(100).optional(),
-  domainId: z.number().int().nullable().optional(),
   enabled: z.boolean().optional(),
   excludedPayloadUuids: z.array(z.string()).optional(),
 })

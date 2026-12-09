@@ -15,12 +15,27 @@ CREATE TABLE `account` (
 	FOREIGN KEY (`user_id`) REFERENCES `user`(`id`) ON UPDATE no action ON DELETE cascade
 );
 --> statement-breakpoint
-CREATE TABLE `domain` (
+CREATE TABLE `extra_profile` (
 	`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL,
-	`domain` text NOT NULL,
-	`account_description` text NOT NULL,
+	`profile_id` integer NOT NULL,
+	`name` text NOT NULL,
+	`file_name` text NOT NULL,
+	`enabled` integer DEFAULT true NOT NULL,
+	`plist_xml` text NOT NULL,
+	`excluded_payload_uuids` text DEFAULT '[]' NOT NULL,
+	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,
+	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,
+	FOREIGN KEY (`profile_id`) REFERENCES `profile`(`id`) ON UPDATE no action ON DELETE cascade
+);
+--> statement-breakpoint
+CREATE TABLE `profile` (
+	`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL,
+	`user_id` text NOT NULL,
+	`name` text NOT NULL,
+	`email` text NOT NULL,
+	`sender_name` text,
 	`organization` text,
-	`username_format` text DEFAULT 'email' NOT NULL,
+	`username` text,
 	`mail_type` text DEFAULT 'imap' NOT NULL,
 	`imap_host` text,
 	`imap_port` integer DEFAULT 993,
@@ -41,21 +56,8 @@ CREATE TABLE `domain` (
 	`carddav_ssl` integer DEFAULT true NOT NULL,
 	`carddav_principal_url` text,
 	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,
-	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL
-);
---> statement-breakpoint
-CREATE UNIQUE INDEX `domain_domain_unique` ON `domain` (`domain`);--> statement-breakpoint
-CREATE TABLE `extra_profile` (
-	`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL,
-	`name` text NOT NULL,
-	`file_name` text NOT NULL,
-	`domain_id` integer,
-	`enabled` integer DEFAULT true NOT NULL,
-	`plist_xml` text NOT NULL,
-	`excluded_payload_uuids` text DEFAULT '[]' NOT NULL,
-	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,
 	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,
-	FOREIGN KEY (`domain_id`) REFERENCES `domain`(`id`) ON UPDATE no action ON DELETE cascade
+	FOREIGN KEY (`user_id`) REFERENCES `user`(`id`) ON UPDATE no action ON DELETE cascade
 );
 --> statement-breakpoint
 CREATE TABLE `session` (

@@ -13,9 +13,6 @@ useHead({ title: 'Mail Profiler' })
           Mail Profiler
         </NuxtLink>
         <div v-if="me" class="flex items-center gap-2">
-          <UButton v-if="me.user.isAdmin" to="/admin" variant="ghost" color="neutral" icon="i-lucide-settings">
-            Admin
-          </UButton>
           <span class="hidden text-sm text-muted sm:inline">{{ me.user.email }}</span>
         </div>
       </UContainer>

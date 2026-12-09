@@ -56,18 +56,21 @@ export const verification = sqliteTable('verification', {
 // App tables
 // ---------------------------------------------------------------------------
 
-/** Server settings for one mail domain. One account per domain. */
-export const domain = sqliteTable('domain', {
+/**
+ * One .mobileconfig a user created: one email address with its servers.
+ * Only the owner can see, download or change it.
+ */
+export const profile = sqliteTable('profile', {
   id: integer('id').primaryKey({ autoIncrement: true }),
-  /** e.g. "example.com"; matched against the part after the @ in the user's email. */
-  domain: text('domain').notNull().unique(),
-  /** Shown as the account name on the device, e.g. "Example Mail". */
-  accountDescription: text('account_description').notNull(),
+  userId: text('user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
+  /** Shown as the profile and account name on the device, e.g. "Work mail". */
+  name: text('name').notNull(),
+  email: text('email').notNull(),
+  /** Sender name shown to recipients. */
+  senderName: text('sender_name'),
   organization: text('organization'),
-  /** Login name sent to the servers: the full address or only the part before the @. */
-  usernameFormat: text('username_format', {
-    enum: ['email', 'localpart'],
-  }).notNull().default('email'),
+  /** Login name for the servers; the email address when empty. */
+  username: text('username'),
 
   /** How mail is set up. IMAP and Exchange are exclusive so the mailbox is not added twice. */
   mailType: text('mail_type', {
@@ -100,23 +103,21 @@ export const domain = sqliteTable('domain', {
 })
 
 /**
- * An uploaded .mobileconfig whose payloads are merged into generated profiles.
- * Stored as the unsigned XML plist; the signature of a signed upload is dropped.
+ * An uploaded .mobileconfig whose payloads are merged into one of the user's
+ * profiles. Stored as the unsigned XML plist; a signature is dropped.
  */
 export const extraProfile = sqliteTable('extra_profile', {
   id: integer('id').primaryKey({ autoIncrement: true }),
+  profileId: integer('profile_id').notNull().references(() => profile.id, { onDelete: 'cascade' }),
   name: text('name').notNull(),
   fileName: text('file_name').notNull(),
-  /** null = merged into every domain's profile. */
-  domainId: integer('domain_id').references(() => domain.id, { onDelete: 'cascade' }),
   enabled: integer('enabled', { mode: 'boolean' }).notNull().default(true),
-  /** The full profile as an XML plist. */
+  /** The full uploaded profile as an XML plist. */
   plistXml: text('plist_xml').notNull(),
   /** PayloadUUIDs of payloads inside this upload that should be left out. */
   excludedPayloadUuids: text('excluded_payload_uuids', { mode: 'json' }).$type<string[]>().notNull().default(sql`'[]'`),
   ...timestamps,
 })
 
-export type Domain = typeof domain.$inferSelect
-export type NewDomain = typeof domain.$inferInsert
+export type Profile = typeof profile.$inferSelect
 export type ExtraProfile = typeof extraProfile.$inferSelect
