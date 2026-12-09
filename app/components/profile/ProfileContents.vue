@@ -38,51 +38,7 @@ const { data: extras, refresh } = await useFetch<ExtraProfileSummary[]>(() => `/
   default: () => [],
 })
 
-/** An address set up by an uploaded file, shown like the profile's own addresses. */
-interface UploadedAddress {
-  key: string
-  email: string
-  services: string[]
-  extra: ExtraProfileSummary
-  payloadUuids: string[]
-  included: boolean
-}
-
-const uploadedAddresses = computed<UploadedAddress[]>(() => extras.value
-  .filter(extra => extra.enabled)
-  .flatMap((extra) => {
-    const byEmail = new Map<string, UploadedAddress>()
-    for (const p of extra.payloads) {
-      if (!p.email) continue
-      const row = byEmail.get(p.email) ?? {
-        key: `${extra.id}:${p.email}`,
-        email: p.email,
-        services: [],
-        extra,
-        payloadUuids: [],
-        included: false,
-      }
-      if (p.service && !row.services.includes(p.service)) row.services.push(p.service)
-      row.payloadUuids.push(p.uuid)
-      if (!extra.excludedPayloadUuids.includes(p.uuid)) row.included = true
-      byEmail.set(p.email, row)
-    }
-    return [
-      ...byEmail.values(),
-    ]
-  }))
-
-/** Leaves out or puts back every payload of an uploaded address. */
-function setAddressIncluded(row: UploadedAddress, included: boolean) {
-  const excluded = new Set(row.extra.excludedPayloadUuids)
-  for (const uuid of row.payloadUuids) {
-    if (included) excluded.delete(uuid)
-    else excluded.add(uuid)
-  }
-  update(row.extra, {
-    excludedPayloadUuids: [...excluded],
-  })
-}
+const uploaded = computed(() => uploadedAddresses(extras.value))
 
 const fileInput = useTemplateRef<HTMLInputElement>('fileInput')
 const uploading = ref(false)
@@ -181,7 +137,7 @@ async function remove(extra: ExtraProfileSummary) {
     </p>
 
     <div v-else class="space-y-6">
-      <ul v-if="accounts.length || uploadedAddresses.length" class="-my-2 divide-y divide-default">
+      <ul v-if="accounts.length || uploaded.length" class="-my-2 divide-y divide-default">
         <li v-for="a in accounts" :key="a.id">
           <NuxtLink
             :to="`/profiles/${profileId}/accounts/${a.id}`"
@@ -204,33 +160,31 @@ async function remove(extra: ExtraProfileSummary) {
             <UIcon name="i-lucide-chevron-right" class="size-5 shrink-0 text-muted" />
           </NuxtLink>
         </li>
-        <li
-          v-for="row in uploadedAddresses"
-          :key="row.key"
-          class="-mx-2 flex items-center gap-3 px-2 py-3"
-          :class="{ 'opacity-60': !row.included }"
-        >
-          <UIcon name="i-lucide-mail" class="size-5 shrink-0 text-muted" />
-          <div class="min-w-0 flex-1">
-            <p class="truncate font-medium">
-              {{ row.email }}
-            </p>
-            <div class="mt-1 flex flex-wrap gap-1">
-              <UTooltip :text="`From ${row.extra.fileName}`">
+        <li v-for="row in uploaded" :key="`${row.extra.id}:${row.email}`">
+          <NuxtLink
+            :to="uploadedAddressUrl(profileId, row)"
+            class="-mx-2 flex items-center gap-3 rounded-md px-2 py-3 hover:bg-elevated"
+            :class="{ 'opacity-60': !row.services.length }"
+          >
+            <UIcon name="i-lucide-mail" class="size-5 shrink-0 text-muted" />
+            <div class="min-w-0 flex-1">
+              <p class="truncate font-medium">
+                {{ row.email }}
+              </p>
+              <div class="mt-1 flex flex-wrap gap-1">
                 <UBadge variant="subtle" color="primary" size="sm" icon="i-lucide-file-cog">
                   .mobileconfig
                 </UBadge>
-              </UTooltip>
-              <UBadge v-for="s in row.services" :key="s" variant="subtle" color="neutral" size="sm">
-                {{ s }}
-              </UBadge>
+                <UBadge v-for="s in row.services" :key="s" variant="subtle" color="neutral" size="sm">
+                  {{ s }}
+                </UBadge>
+                <UBadge v-if="!row.services.length" variant="subtle" color="neutral" size="sm">
+                  Switched off
+                </UBadge>
+              </div>
             </div>
-          </div>
-          <USwitch
-            :model-value="row.included"
-            :aria-label="`Include ${row.email}`"
-            @update:model-value="v => setAddressIncluded(row, v)"
-          />
+            <UIcon name="i-lucide-chevron-right" class="size-5 shrink-0 text-muted" />
+          </NuxtLink>
         </li>
       </ul>
 

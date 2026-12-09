@@ -8,6 +8,8 @@ export interface PayloadSummary {
   email: string | null
   /** Short label such as "IMAP/SMTP" or "Calendar", for account payloads. */
   service: string | null
+  /** The server an account payload connects to, if it names one. */
+  host: string | null
 }
 
 /** An uploaded profile merged into one of the user's profiles, without its XML. */

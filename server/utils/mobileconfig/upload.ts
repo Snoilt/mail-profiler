@@ -61,39 +61,50 @@ export function summarizePayloads(xml: string): PayloadSummary[] {
   }))
 }
 
-/** Which email address an account payload sets up, and as what. */
-function describeAccount(p: PlistObject): { email: string | null, service: string | null } {
-  const text = (v: PlistValue | undefined) => typeof v === 'string' && v.includes('@')
-    ? v.trim().toLowerCase()
+/** Which email address an account payload sets up, as what, and on which server. */
+function describeAccount(p: PlistObject): { email: string | null, service: string | null, host: string | null } {
+  const text = (v: PlistValue | undefined) => typeof v === 'string' && v.trim()
+    ? v.trim()
+    : null
+  const address = (v: PlistValue | undefined) => text(v)?.includes('@')
+    ? text(v)!.toLowerCase()
     : null
   switch (p.PayloadType) {
     case 'com.apple.mail.managed':
       return {
-        email: text(p.EmailAddress),
+        email: address(p.EmailAddress),
         service: p.EmailAccountType === 'EmailTypePOP'
           ? 'POP/SMTP'
           : 'IMAP/SMTP',
+        host: text(p.IncomingMailServerHostName),
       }
     case 'com.apple.eas.account':
-      return { email: text(p.EmailAddress) ?? text(p.UserName), service: 'Exchange' }
+      return {
+        email: address(p.EmailAddress) ?? address(p.UserName),
+        service: 'Exchange',
+        host: text(p.Host),
+      }
     case 'com.apple.google-oauth':
       return {
-        email: text(p.EmailAddress),
+        email: address(p.EmailAddress),
         service: 'Google account',
+        host: null,
       }
     // Calendar and contacts accounts carry no address; a login that is one is the best guess.
     case 'com.apple.caldav.account':
       return {
-        email: text(p.CalDAVUsername),
+        email: address(p.CalDAVUsername),
         service: 'Calendar',
+        host: text(p.CalDAVHostName),
       }
     case 'com.apple.carddav.account':
       return {
-        email: text(p.CardDAVUsername),
+        email: address(p.CardDAVUsername),
         service: 'Contacts',
+        host: text(p.CardDAVHostName),
       }
     default:
-      return { email: null, service: null }
+      return { email: null, service: null, host: null }
   }
 }
 
