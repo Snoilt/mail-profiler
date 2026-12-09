@@ -48,12 +48,19 @@ If you do not need SSO sign-in, leave header auth off: the app's own login page 
 
 ## Deploy
 
-On the local server, next to Newt:
+Every push to `main` builds `ghcr.io/snoilt/mail-profiler` for amd64 and arm64 (tags `latest` and
+`sha-<commit>`; a `v1.2.3` git tag also publishes `1.2.3` and `1.2`), after lint, typecheck and tests pass.
+`compose.yaml` pulls that image. On the local server, next to Newt:
 
 ```bash
 cp .env.example .env   # fill in BETTER_AUTH_SECRET and BETTER_AUTH_URL
-docker compose up -d --build
+docker compose up -d
 ```
+
+**Komodo:** create a Stack from `compose.yaml` and put the `.env` values in the Stack's environment. The package
+is private while the repository is: add a registry account in Komodo for `ghcr.io` with your GitHub username and a
+classic personal access token with only `read:packages`, and select it on the Stack. Turn on the Stack's
+"poll for updates" / auto update to redeploy when `latest` changes.
 
 The container refuses to start in production without a 32+ character `BETTER_AUTH_SECRET` and a valid
 `BETTER_AUTH_URL`. It runs as a non-root user with a read-only filesystem and no capabilities.

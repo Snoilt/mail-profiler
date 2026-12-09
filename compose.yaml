@@ -1,6 +1,10 @@
 services:
   mail-profiler:
-    build: .
+    # Built by .github/workflows/image.yml. Pin a tag such as sha-abc1234 or 1.2
+    # instead of latest if you want updates only when you choose them.
+    image: ghcr.io/snoilt/mail-profiler:latest
+    # To build on this host instead: comment out `image` and uncomment this.
+    # build: .
     restart: unless-stopped
     env_file: .env
     volumes:
