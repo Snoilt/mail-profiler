@@ -34,11 +34,20 @@ function services(a: AccountRow): string[] {
 }
 
 // Uploaded .mobileconfig files merged into this profile.
-const { data: extras, refresh } = await useFetch<ExtraProfileSummary[]>(() => `/api/profiles/${props.profileId}/extras`, {
-  default: () => [],
-})
+const { extras, refresh } = await useProfileUploads(props.profileId)
 
 const uploaded = computed(() => uploadedAddresses(extras.value))
+const files = computed(() => uploadsToList(extras.value))
+
+/** What a listed file sets up besides addresses, e.g. "Wi-Fi", "Certificate". */
+function fileServices(extra: ExtraProfileSummary): string[] {
+  const labels = extra.payloads
+    .filter(p => !p.email && !extra.excludedPayloadUuids.includes(p.uuid))
+    .map(p => payloadLabel(p).label)
+  return [
+    ...new Set(labels),
+  ]
+}
 
 const fileInput = useTemplateRef<HTMLInputElement>('fileInput')
 const uploading = ref(false)
@@ -78,31 +87,6 @@ async function upload(event: Event) {
     uploading.value = false
   }
 }
-
-async function update(extra: ExtraProfileSummary, patch: ExtraProfileUpdate) {
-  try {
-    const saved = await $fetch<ExtraProfileSummary>(`/api/extras/${extra.id}`, { method: 'PATCH', body: patch })
-    // The fetched list is a shallow ref: replace the item so the page updates.
-    extras.value = extras.value.map(e => e.id === saved.id
-      ? saved
-      : e)
-  }
-  catch (err) {
-    showError('Could not save', err)
-  }
-}
-
-async function remove(extra: ExtraProfileSummary) {
-  // eslint-disable-next-line no-alert
-  if (!confirm(`Remove "${extra.name}" from this profile?`)) return
-  try {
-    await $fetch(`/api/extras/${extra.id}`, { method: 'DELETE' })
-    await refresh()
-  }
-  catch (err) {
-    showError('Could not remove', err)
-  }
-}
 </script>
 
 <template>
@@ -114,7 +98,7 @@ async function remove(extra: ExtraProfileSummary) {
             In this profile
           </p>
           <p class="text-sm text-muted">
-            Email addresses, plus uploaded <code>.mobileconfig</code> files whose contents are merged in.
+            Everything this profile sets up: your email addresses and what uploaded <code>.mobileconfig</code> files add.
           </p>
         </div>
         <UDropdownMenu :items="addItems" :content="{ align: 'end' }">
@@ -137,7 +121,7 @@ async function remove(extra: ExtraProfileSummary) {
     </p>
 
     <div v-else class="space-y-6">
-      <ul v-if="accounts.length || uploaded.length" class="-my-2 divide-y divide-default">
+      <ul class="-my-2 divide-y divide-default">
         <li v-for="a in accounts" :key="a.id">
           <NuxtLink
             :to="`/profiles/${profileId}/accounts/${a.id}`"
@@ -186,20 +170,35 @@ async function remove(extra: ExtraProfileSummary) {
             <UIcon name="i-lucide-chevron-right" class="size-5 shrink-0 text-muted" />
           </NuxtLink>
         </li>
+        <li v-for="extra in files" :key="extra.id">
+          <NuxtLink
+            :to="uploadUrl(profileId, extra)"
+            class="-mx-2 flex items-center gap-3 rounded-md px-2 py-3 hover:bg-elevated"
+            :class="{ 'opacity-60': !extra.enabled }"
+          >
+            <UIcon name="i-lucide-file-cog" class="size-5 shrink-0 text-muted" />
+            <div class="min-w-0 flex-1">
+              <p class="truncate font-medium">
+                {{ extra.name }}
+              </p>
+              <div class="mt-1 flex flex-wrap gap-1">
+                <UBadge variant="subtle" color="primary" size="sm" icon="i-lucide-file-cog">
+                  .mobileconfig
+                </UBadge>
+                <template v-if="extra.enabled">
+                  <UBadge v-for="s in fileServices(extra)" :key="s" variant="subtle" color="neutral" size="sm">
+                    {{ s }}
+                  </UBadge>
+                </template>
+                <UBadge v-else variant="subtle" color="neutral" size="sm">
+                  Switched off
+                </UBadge>
+              </div>
+            </div>
+            <UIcon name="i-lucide-chevron-right" class="size-5 shrink-0 text-muted" />
+          </NuxtLink>
+        </li>
       </ul>
-
-      <div v-if="extras.length" class="space-y-3 pt-2">
-        <p v-if="accounts.length" class="text-sm font-medium text-muted">
-          Uploaded files
-        </p>
-        <ProfileUploadItem
-          v-for="extra in extras"
-          :key="extra.id"
-          :extra="extra"
-          @update="patch => update(extra, patch)"
-          @remove="remove(extra)"
-        />
-      </div>
     </div>
   </UCard>
 </template>
