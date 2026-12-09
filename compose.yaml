@@ -7,10 +7,20 @@ services:
       - data:/data
     # No published port on purpose: with ENABLE_HEADER_AUTH the app trusts the
     # identity headers Pangolin adds, so it must only be reachable through Pangolin.
-    # Put this service on the same Docker network as Pangolin's Newt/Gerbil
-    # (or Traefik) and point the Pangolin resource at http://mail-profiler:3000.
+    # Run Newt on this host on the same Docker network and point the Pangolin
+    # resource at http://mail-profiler:3000.
     networks:
       - pangolin
+    # Least privilege: nothing to write but /data, no capabilities, no setuid.
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 512m
+    pids_limit: 200
 
 volumes:
   data:

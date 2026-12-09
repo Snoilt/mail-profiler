@@ -8,7 +8,7 @@ const hostname = z
 
 const optionalHost = hostname.or(z.literal('')).nullish().transform(v => v || null)
 const port = z.coerce.number<number | string>().int().min(1).max(65535).nullish()
-const optionalUrl = z.string().trim().nullish().transform(v => v || null)
+const optionalUrl = z.string().trim().max(500).nullish().transform(v => v || null)
 const optionalText = z.string().trim().max(200).nullish().transform(v => v || null)
 
 export const mailTypes = ['imap', 'exchange', 'google', 'none'] as const satisfies readonly MailType[]
@@ -130,7 +130,7 @@ export function toAccountInput(account: { [K in keyof AccountInput]: unknown }):
 export const extraProfileUpdateSchema = z.object({
   name: z.string().trim().min(1).max(100).optional(),
   enabled: z.boolean().optional(),
-  excludedPayloadUuids: z.array(z.string()).optional(),
+  excludedPayloadUuids: z.array(z.string().max(100)).max(1000).optional(),
 })
 
 export type ExtraProfileUpdate = z.input<typeof extraProfileUpdateSchema>

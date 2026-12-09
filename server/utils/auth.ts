@@ -4,13 +4,22 @@ import { betterAuth } from 'better-auth'
 import { drizzleAdapter } from 'better-auth/adapters/drizzle'
 import { APIError, createAuthMiddleware } from 'better-auth/api'
 
-/** Whether a new account may be created now: always for the first one, otherwise only with ALLOW_SIGNUP. */
-export async function canSignUp(): Promise<boolean> {
-  if (config.allowSignUp) return true
+export async function hasUsers(): Promise<boolean> {
   const [row] = await db.select({
     n: count(),
   }).from(schema.user)
-  return !row?.n
+  return !!row?.n
+}
+
+/**
+ * Whether the login page may create an account now: the first one, or any with
+ * ALLOW_SIGNUP. Never with header auth: accounts are matched to Pangolin users by
+ * email, and a password sign-up does not prove the address, so it could claim
+ * the account a Pangolin user would later be signed in to.
+ */
+export async function canSignUp(): Promise<boolean> {
+  if (config.headerAuth) return false
+  return config.allowSignUp || !(await hasUsers())
 }
 
 export const auth = betterAuth({
@@ -24,6 +33,11 @@ export const auth = betterAuth({
   session: {
     expiresIn: 60 * 60 * 24 * 7,
     updateAge: 60 * 60 * 24,
+  },
+  advanced: {
+    ipAddress: {
+      trustedProxies: config.trustedProxies,
+    },
   },
   rateLimit: {
     // On in production by default; sign-in and sign-up get stricter limits.
