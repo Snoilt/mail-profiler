@@ -2,6 +2,12 @@
   "name": "mail-profiler",
   "type": "module",
   "private": true,
+  "description": "Self-hosted web app that builds Apple configuration profiles for mail, calendar and contacts",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Snoilt/mail-profiler.git"
+  },
   "scripts": {
     "dev": "bun --bun nuxt dev",
     "build": "bun --bun nuxt build",
@@ -26,7 +32,7 @@
   },
   "devDependencies": {
     "@antfu/eslint-config": "^10.0.0",
-    "@types/bun": "latest",
+    "@types/bun": "^1.4.5",
     "@types/node-forge": "^1.3.11",
     "drizzle-kit": "^0.31.11",
     "eslint": "^10.16.0",
