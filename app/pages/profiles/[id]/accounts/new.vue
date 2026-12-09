@@ -6,7 +6,7 @@ definePageMeta({
 const route = useRoute()
 const toast = useToast()
 const showError = useErrorToast()
-const { data: me } = await useMe()
+const me = useMe()
 
 const profileId = Number(route.params.id)
 const { data: profile } = await useFetch(`/api/profiles/${profileId}`)

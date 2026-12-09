@@ -12,6 +12,7 @@ export interface ProxyIdentity {
  * Returns null when the request did not come through Pangolin as a known user.
  */
 export function readProxyIdentity(headers: Headers): ProxyIdentity | null {
+  if (!config.headerAuth) return null
   if (config.proxySecretHeader && config.proxySecret) {
     if (headers.get(config.proxySecretHeader) !== config.proxySecret) return null
   }
@@ -26,9 +27,10 @@ export function readProxyIdentity(headers: Headers): ProxyIdentity | null {
 }
 
 /**
- * Better Auth plugin that turns Pangolin's forwarded identity into a session.
- * There is no password: whoever Pangolin let through is who they say they are,
- * which is why the app must only be reachable through Pangolin.
+ * Better Auth plugin that turns Pangolin's forwarded identity into a session,
+ * when ENABLE_HEADER_AUTH is set. There is no password: whoever Pangolin let
+ * through is who they say they are, which is why the app must then only be
+ * reachable through Pangolin. With the flag off the endpoint always refuses.
  */
 export function pangolinAuthPlugin() {
   return {
@@ -38,7 +40,7 @@ export function pangolinAuthPlugin() {
         const identity = ctx.headers
           ? readProxyIdentity(ctx.headers)
           : null
-        if (!identity) throw new APIError('UNAUTHORIZED', { message: 'No identity from Pangolin' })
+        if (!identity) throw new APIError('UNAUTHORIZED', { message: 'No identity from the proxy' })
 
         const adapter = ctx.context.internalAdapter
         const name = identity.name || identity.email.split('@')[0]!

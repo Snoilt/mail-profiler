@@ -1,4 +1,4 @@
-/** The signed-in user, as the server resolves it from Pangolin's headers. */
+/** The signed-in user. */
 export interface CurrentUser {
   id: string
   email: string

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-const { data: me, error } = await useMe()
+const me = useMe()
 </script>
 
 <template>
@@ -10,20 +10,23 @@ const { data: me, error } = await useMe()
           <UIcon name="i-lucide-mail-check" class="size-5 text-primary" />
           Mail Profiler
         </NuxtLink>
-        <span v-if="me" class="hidden text-sm text-muted sm:inline">{{ me.user.email }}</span>
+        <div v-if="me" class="flex items-center gap-3">
+          <span class="hidden text-sm text-muted sm:inline">{{ me.user.email }}</span>
+          <UButton
+            v-if="me.canSignOut"
+            color="neutral"
+            variant="ghost"
+            size="sm"
+            icon="i-lucide-log-out"
+            aria-label="Sign out"
+            @click="signOut"
+          />
+        </div>
       </UContainer>
     </header>
 
     <UContainer class="py-8">
-      <UAlert
-        v-if="error"
-        color="error"
-        variant="subtle"
-        icon="i-lucide-shield-alert"
-        title="Not signed in"
-        description="This app only works when opened through Pangolin. Open it from your Pangolin URL and sign in there."
-      />
-      <slot v-else />
+      <slot />
     </UContainer>
   </div>
 </template>

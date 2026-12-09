@@ -3,7 +3,7 @@
 A self-hosted service that hands out Apple configuration profiles (`.mobileconfig`) to set up
 mail, calendar and contacts on iPhone, iPad and Mac in one tap.
 
-- **Users** sign in through Pangolin and create as many profiles as they like. Each profile holds one or more
+- **Users** sign in with email and password (or through Pangolin, see below) and create as many profiles as they like. Each profile holds one or more
   email addresses, each with its servers: IMAP/SMTP, Exchange ActiveSync or a Google account, plus CalDAV and
   CardDAV. One download sets them all up.
 - **Private:** a profile belongs to the user who created it; nobody else can see, download or change it.
@@ -18,15 +18,25 @@ Stack: Nuxt 4, Nuxt UI, Nitro (bun preset), Drizzle + SQLite (`bun:sqlite`), Bet
 
 ## How sign-in works
 
-Pangolin authenticates the user and forwards `Remote-Email` and `Remote-Name` to the app.
-A small Better Auth plugin turns those headers into a session. There is no login screen, and every
-Pangolin user who can reach the app gets their own private list of profiles.
+By default, like Paperless, the app has its own login page: email and password, handled by Better Auth.
+Passwords are stored as scrypt hashes; sign-in is rate limited; sessions last 7 days.
+
+- The **first account** can always be created on the login page. After that, creating accounts is turned off
+  unless `ALLOW_SIGNUP=true`. Create your own account right after the first start.
+- Every account gets its own private list of profiles. There are no admins.
+
+### Header auth (Pangolin)
+
+Set `ENABLE_HEADER_AUTH=true` (the counterpart of Paperless's `PAPERLESS_ENABLE_HTTP_REMOTE_USER`) to sign users in
+from the `Remote-Email` and `Remote-Name` headers Pangolin forwards. A user is created on first visit; if
+an account with that email already exists, that account is used. The login page stays available for requests
+without the headers, and the sign-out button is hidden, since Pangolin would sign you straight back in.
 
 > [!IMPORTANT]
-> Anyone who can reach the app directly could send those headers themselves. Never publish the container's
-> port; only Pangolin may talk to it. `compose.yaml` therefore exposes no port and joins an external
-> `pangolin` network. For extra safety, set `PROXY_SECRET_HEADER` and `PROXY_SECRET` and have your proxy add
-> that header.
+> With header auth on, anyone who can reach the app directly can send those headers themselves and become any
+> user. Never publish the container's port; only Pangolin may talk to it. `compose.yaml` therefore exposes no
+> port and joins an external `pangolin` network. For extra safety, set `PROXY_SECRET_HEADER` and
+> `PROXY_SECRET` and have your proxy add that header.
 
 ## Deploy
 
@@ -39,7 +49,8 @@ Then, in Pangolin:
 
 1. Create a resource pointing at `http://mail-profiler:3000` (adjust the network name in `compose.yaml` to the
    one your Pangolin stack uses).
-2. Enable SSO on the resource and give your users access.
+2. Either open the app and create the first account, or enable SSO on the resource, give your users access and
+   set `ENABLE_HEADER_AUTH=true`.
 
 The SQLite database lives in the `data` volume. Migrations run automatically on start.
 
@@ -49,8 +60,10 @@ The SQLite database lives in the `data` volume. Migrations run automatically on 
 | --- | --- | --- |
 | `BETTER_AUTH_SECRET` | | Required. At least 32 random characters. |
 | `BETTER_AUTH_URL` | | Public URL users open. |
+| `ALLOW_SIGNUP` | `false` | Anyone may create an account. The first account can always be created. |
+| `ENABLE_HEADER_AUTH` | `false` | Sign in from the proxy's headers. Only when nothing else can reach the app. |
 | `PANGOLIN_EMAIL_HEADER` / `_NAME_HEADER` | `remote-email` / `remote-name` | Header names to read. |
-| `PROXY_SECRET_HEADER`, `PROXY_SECRET` | | If both set, requests without this header and value are rejected. |
+| `PROXY_SECRET_HEADER`, `PROXY_SECRET` | | With header auth, if both set: headers are ignored unless this header has this value. |
 | `PROFILE_IDENTIFIER` | `local.mail-profiler` | Reverse-DNS prefix for identifiers inside profiles. |
 | `DATABASE_PATH` | `.data/mail-profiler.db` (`/data/mail-profiler.db` in Docker) | |
 
@@ -60,11 +73,12 @@ Principal URLs for CalDAV/CardDAV may contain `{email}` and `{username}`, which 
 
 ```bash
 bun install
-cp .env.example .env   # set DEV_USER_EMAIL so you are signed in without Pangolin
-bun run dev
+cp .env.example .env
+bun run dev            # then create the first account on the login page
 ```
 
-`DEV_USER_EMAIL` is ignored when `NODE_ENV=production`.
+To try header auth without Pangolin, set `ENABLE_HEADER_AUTH=true` and `DEV_USER_EMAIL`. `DEV_USER_EMAIL` is
+ignored when `NODE_ENV=production`.
 
 ```bash
 bun test           # profile generation and upload parsing

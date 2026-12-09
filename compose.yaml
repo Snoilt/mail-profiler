@@ -5,8 +5,8 @@ services:
     env_file: .env
     volumes:
       - data:/data
-    # No published port on purpose: the app trusts the identity headers
-    # Pangolin adds, so it must only be reachable through Pangolin.
+    # No published port on purpose: with ENABLE_HEADER_AUTH the app trusts the
+    # identity headers Pangolin adds, so it must only be reachable through Pangolin.
     # Put this service on the same Docker network as Pangolin's Newt/Gerbil
     # (or Traefik) and point the Pangolin resource at http://mail-profiler:3000.
     networks:
