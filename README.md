@@ -17,6 +17,8 @@ putting a password in the file.
 - **No secrets in the file:** profiles are built on each download, never stored, and the device asks for the
   password during install.
 
+Made this tool on a whim using Claude.
+
 ## Supported architectures
 
 `ghcr.io/snoilt/mail-profiler:latest` is a multi-arch image; Docker pulls the right one for your host.
