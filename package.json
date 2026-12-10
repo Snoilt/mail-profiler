@@ -37,7 +37,7 @@
     "drizzle-kit": "^0.31.11",
     "eslint": "^10.16.0",
     "eslint-plugin-vaaski": "^3.1.1",
-    "typescript": "^5.9.0",
+    "typescript": "^7.0.2",
     "vue-tsc": "^3.4.1"
   }
 }
