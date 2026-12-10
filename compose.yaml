@@ -1,20 +1,21 @@
 services:
   mail-profiler:
-    # Built by .github/workflows/image.yml. Pin a tag such as sha-abc1234 or 1.2
-    # instead of latest if you want updates only when you choose them.
+    # Pin a tag such as sha-abc1234 or 1.2 instead of latest if you want updates
+    # only when you choose them. To build on this host instead: comment out
+    # `image` and uncomment `build`.
     image: ghcr.io/snoilt/mail-profiler:latest
-    # To build on this host instead: comment out `image` and uncomment this.
     # build: .
+    container_name: mail-profiler
     restart: unless-stopped
     env_file: .env
+    ports:
+      # Use "127.0.0.1:3000:3000" when a reverse proxy on the same host is the
+      # only way in. Required with ENABLE_HEADER_AUTH, see docs/self-hosting.md.
+      - '3000:3000'
     volumes:
+      # The SQLite database. For a folder on the host instead, use e.g.
+      # /path/to/mail-profiler:/data and make it owned by UID 1000.
       - data:/data
-    # No published port on purpose: with ENABLE_HEADER_AUTH the app trusts the
-    # identity headers Pangolin adds, so it must only be reachable through Pangolin.
-    # Run Newt on this host on the same Docker network and point the Pangolin
-    # resource at http://mail-profiler:3000.
-    networks:
-      - pangolin
     # Least privilege: nothing to write but /data, no capabilities, no setuid.
     read_only: true
     tmpfs:
@@ -28,7 +29,3 @@ services:
 
 volumes:
   data:
-
-networks:
-  pangolin:
-    external: true

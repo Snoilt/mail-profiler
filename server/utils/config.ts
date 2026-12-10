@@ -53,9 +53,8 @@ export const config = {
   allowSignUp: flag(process.env.ALLOW_SIGNUP),
 
   /**
-   * Sign users in from the identity headers a reverse proxy such as Pangolin adds,
-   * like Paperless's PAPERLESS_ENABLE_HTTP_REMOTE_USER. Off by default, because it
-   * is only safe when nothing but the proxy can reach the app.
+   * Sign users in from the identity headers a reverse proxy such as Pangolin adds.
+   * Off by default, because it is only safe when nothing but the proxy can reach the app.
    */
   headerAuth: flag(process.env.ENABLE_HEADER_AUTH),
 
