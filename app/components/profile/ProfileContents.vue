@@ -122,10 +122,10 @@ async function upload(event: Event) {
 
     <div v-else class="space-y-6">
       <ul class="-my-2 divide-y divide-default">
-        <li v-for="a in accounts" :key="a.id">
+        <li v-for="a in accounts" :key="a.id" class="flex items-center gap-1">
           <NuxtLink
             :to="`/profiles/${profileId}/accounts/${a.id}`"
-            class="-mx-2 flex items-center gap-3 rounded-md px-2 py-3 hover:bg-elevated"
+            class="-ml-2 flex min-w-0 flex-1 items-center gap-3 rounded-md px-2 py-3 hover:bg-elevated"
           >
             <UIcon name="i-lucide-mail" class="size-5 shrink-0 text-muted" />
             <div class="min-w-0 flex-1">
@@ -143,6 +143,16 @@ async function upload(event: Event) {
             </div>
             <UIcon name="i-lucide-chevron-right" class="size-5 shrink-0 text-muted" />
           </NuxtLink>
+          <UTooltip text="Download just this address">
+            <UButton
+              :href="accountDownloadUrl(a.id)"
+              external
+              variant="ghost"
+              color="neutral"
+              icon="i-lucide-download"
+              :aria-label="`Download a profile with just ${a.email}`"
+            />
+          </UTooltip>
         </li>
         <li v-for="row in uploaded" :key="`${row.extra.id}:${row.email}`">
           <NuxtLink

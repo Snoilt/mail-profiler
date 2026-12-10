@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'bun:test'
 import { build, parse } from 'plist'
-import { buildProfile } from '../server/utils/mobileconfig/build'
+import { buildAccountProfile, buildProfile } from '../server/utils/mobileconfig/build'
 import { ProfileParseError } from '../server/utils/mobileconfig/plist'
 import { normalizeUploadedProfile, summarizePayloads } from '../server/utils/mobileconfig/upload'
 import { uuidV5 } from '../server/utils/mobileconfig/uuid'
@@ -235,6 +235,40 @@ describe('several profiles for one person', () => {
     ]
     const shared = ids(a).filter(v => ids(b).includes(v))
     expect(shared).toEqual([])
+  })
+})
+
+describe('buildAccountProfile', () => {
+  const ids = (p: any) => [
+    p.PayloadUUID,
+    p.PayloadIdentifier,
+    ...p.PayloadContent.flatMap((c: any) => [c.PayloadUUID, c.PayloadIdentifier]),
+  ]
+
+  it('sets up just the one address, named after it', () => {
+    const p = parseXml(buildAccountProfile(domain, 7, account, 'x'))
+    expect(p.PayloadDisplayName).toBe('Example Mail')
+    expect(p.PayloadOrganization).toBe('Example Inc')
+    expect(p.PayloadDescription).toBe('Sets up jo@example.com on this device. You will be asked for your password.')
+    expect(p.PayloadContent.map((c: any) => c.PayloadType)).toEqual([
+      'com.apple.mail.managed',
+      'com.apple.caldav.account',
+      'com.apple.carddav.account',
+    ])
+  })
+
+  it('shares nothing with the whole profile or other addresses, so all can be installed', () => {
+    const whole = ids(parseXml(buildProfile(domain, [], 'x')))
+    const one = ids(parseXml(buildAccountProfile(domain, 7, account, 'x')))
+    const other = ids(parseXml(buildAccountProfile(domain, 8, { ...account, email: 'jo2@example.com' }, 'x')))
+    expect(one.filter(v => whole.includes(v) || other.includes(v))).toEqual([])
+  })
+
+  it('keeps its identity when the address changes, so reinstalling replaces it', () => {
+    const before = parseXml(buildAccountProfile(domain, 7, account, 'x'))
+    const after = parseXml(buildAccountProfile(domain, 7, { ...account, imapHost: 'mail.example.com' }, 'x'))
+    expect(after.PayloadUUID).toBe(before.PayloadUUID)
+    expect(after.PayloadIdentifier).toBe(before.PayloadIdentifier)
   })
 })
 

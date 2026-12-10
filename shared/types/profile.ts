@@ -9,6 +9,8 @@ export interface ProfileSummary {
   name: string
   /** The profile's email addresses, in order. */
   emails: string[]
+  /** The profile's own addresses (not uploaded ones), each downloadable on its own. */
+  accounts: { id: number, email: string }[]
   /** Short labels such as "IMAP/SMTP", "Calendar" or "2 uploads". */
   services: string[]
 }

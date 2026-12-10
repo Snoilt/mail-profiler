@@ -82,6 +82,7 @@ export function toProfileSummary(p: ProfileWithAccounts, uploads: ExtraProfile[]
         ...uploads.flatMap(uploadedEmails),
       ]),
     ],
+    accounts: p.accounts.map(a => ({ id: a.id, email: a.email })),
     services,
   }
 }
@@ -100,6 +101,11 @@ export async function generateMobileconfig(p: ProfileSettings): Promise<string> 
   return buildProfile(p, extras, config.profileIdentifier)
 }
 
-export function mobileconfigFileName(p: Profile): string {
+/** The .mobileconfig XML for one address of a profile, without its uploads. */
+export function generateAccountMobileconfig(p: Profile, account: MailAccount): string {
+  return buildAccountProfile(p, account.id, account, config.profileIdentifier)
+}
+
+export function mobileconfigFileName(p: Pick<Profile, 'name'>): string {
   return `${p.name.replace(/[^\w.@-]/g, '_')}.mobileconfig`
 }

@@ -44,6 +44,42 @@ export function buildProfile(d: ProfileSettings, extras: ExtraSource[], identifi
   return build(profile)
 }
 
+/**
+ * Builds a .mobileconfig with just one of a profile's email addresses, and
+ * none of its uploads.
+ *
+ * Identifiers and UUIDs derive from the address's id, apart from those of the
+ * whole profile: iOS refuses a profile whose payloads are already installed
+ * from another one, so a device can hold the whole profile and a single
+ * address of it side by side, and downloading the address again after a
+ * change replaces it.
+ */
+export function buildAccountProfile(
+  d: Omit<ProfileSettings, 'accounts'>,
+  accountId: number,
+  account: AccountSettings,
+  identifierPrefix: string,
+): string {
+  const baseId = `${identifierPrefix}.profile${d.id}.account${accountId}`
+  const uuidSeed = `${d.userId}:profile${d.id}:account${accountId}`
+
+  const profile: PlistObject = {
+    PayloadContent: buildAccountPayloads(account, uuidSeed, baseId),
+    PayloadDisplayName: account.description || account.email,
+    PayloadDescription: describe([account]),
+    PayloadIdentifier: baseId,
+    PayloadType: 'Configuration',
+    PayloadUUID: uuidV5(`${uuidSeed}:profile`),
+    PayloadVersion: 1,
+    PayloadRemovalDisallowed: false,
+    ...(d.organization
+      ? { PayloadOrganization: d.organization }
+      : {}),
+  }
+
+  return build(profile)
+}
+
 /** The profile's description, shown before installing it. */
 function describe(accounts: AccountSettings[]): string {
   if (accounts.length === 0) return 'Sets up settings on this device.'

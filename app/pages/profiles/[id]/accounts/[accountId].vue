@@ -52,7 +52,13 @@ async function remove() {
 
 <template>
   <div class="mx-auto max-w-2xl space-y-6">
-    <PageHeader :title="account?.email ?? ''" :back="back" />
+    <PageHeader :title="account?.email ?? ''" :back="back">
+      <template #actions>
+        <UButton :href="accountDownloadUrl(accountId)" external icon="i-lucide-download">
+          Download
+        </UButton>
+      </template>
+    </PageHeader>
     <ProfileAccountForm :initial="initial" submit-label="Save" :saving="saving" @submit="save">
       <template #actions>
         <UButton color="error" variant="ghost" icon="i-lucide-trash-2" @click="remove">
