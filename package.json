@@ -20,12 +20,12 @@
     "test": "bun test"
   },
   "dependencies": {
-    "@iconify-json/lucide": "^1.2.168",
-    "@iconify-json/simple-icons": "^1.2.107",
+    "@iconify-json/lucide": "^1.2.170",
+    "@iconify-json/simple-icons": "^1.2.108",
     "@nuxt/ui": "^4.13.3",
-    "better-auth": "^1.7.31",
+    "better-auth": "^1.7.32",
     "drizzle-orm": "^0.45.4",
-    "node-forge": "^1.4.5",
+    "node-forge": "^1.5.0",
     "nuxt": "^4.7.1",
     "plist": "^5.2.2",
     "zod": "^4.6.7"
@@ -38,6 +38,6 @@
     "eslint": "^10.17.0",
     "eslint-plugin-vaaski": "^3.1.1",
     "typescript": "^5.9.0",
-    "vue-tsc": "^3.4.4"
+    "vue-tsc": "^3.4.5"
   }
 }
